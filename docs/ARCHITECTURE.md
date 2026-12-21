@@ -51,10 +51,21 @@ before "me" is enrolled are discarded the same way, so enroll "me" before turnin
 
 ## Processor key protection
 
-The processor's private key sits on a Tinfoil encrypted volume. The volume's unlock key is released by a key
-server only to an enclave whose attestation matches this exact release, so Tinfoil never holds it. Storing the
-unlock key as a Tinfoil-managed secret would be simpler but lets Tinfoil read the volume, which breaks the
-privacy rule; it is not used.
+The processor's private key sits on a Tinfoil encrypted volume. The volume's unlock key
+(`ATTUNE_DATA_VOLUME_KEY`) is released by our own keyserver only to an enclave whose attestation matches this exact
+release, so Tinfoil never holds it. Storing the unlock key as a Tinfoil-managed secret would be simpler but lets
+Tinfoil read the volume, which breaks the privacy rule; it is not used.
+
+- At every boot, Tinfoil's CVM boot program asks the keyserver for a nonce, attests over it, and sends the
+  attestation over mutual TLS. The keyserver releases the key only if the attestation verifies as a GitHub release
+  of `aprative/attune` with an approved tag, the TLS client key matches the attested key, and the client
+  certificate is for our instance's domain.
+- Because `keyserver-url` is set, `PROCESSOR_TOKEN` is also served by the keyserver, not Tinfoil's secret store.
+- The keyserver runs Tinfoil's reference server on a small VM outside Vercel and Tinfoil (~$3.65/month). It cannot
+  be a Vercel route: Vercel does not pass TLS client certificates to functions, and Vercel already holds the
+  ciphertext. Details, options considered and setup: `docs/KEYSERVER.md`.
+- If the keyserver is down, the processor cannot start; running enclaves are unaffected. If the volume key is
+  lost, the processor key must be reset and devices re-paired.
 
 ## Phase plan
 

@@ -8,10 +8,12 @@
 #   1. Build and push the image (.github/workflows/processor-image.yml), paste its digest into `image` below.
 #   2. Release this config: run the "Tinfoil Release" workflow with a version, e.g. v0.1.0.
 #      Tinfoil requires the repository holding this file and the release workflows to be PUBLIC.
-#   3. tinfoil secret create PROCESSOR_TOKEN --value-file -
+#   3. Run the keyserver and load its policy for this exact tag (docs/KEYSERVER.md). Because `keyserver-url` is set,
+#      EVERY declared secret (PROCESSOR_TOKEN and ATTUNE_DATA_VOLUME_KEY) comes from the keyserver. Do not create
+#      either one in Tinfoil's secret store: a host-supplied value for a declared name fails the boot.
 #   4. tinfoil volume create attune-data --size 16GB --host <host>   (holds only the processor key pair)
-#   5. tinfoil container create attune-processor --repo <owner>/<repo> --tag v0.1.0 \
-#        --secret PROCESSOR_TOKEN --volume attune-data:data
+#   5. tinfoil container create attune-processor --repo aprative/attune --tag v0.1.0 \
+#        --secret="" --volume attune-data:data
 #   6. tinfoil container stop attune-processor   (GitHub Actions deploys and stops it on a schedule)
 
 cvm-version: 0.14.7
@@ -22,15 +24,17 @@ networks:
   egress:
     egress: allowlist          # no wildcards or IPs allowed
     allow:
-      - REPLACE_ME.example.com                       # host of WEB_BASE (the Vercel web app)
-      - REPLACE_ME.public.blob.vercel-storage.com    # host of the clip blobUrls (Vercel Blob store)
+      - attune-alpha-taupe.vercel.app                       # host of WEB_BASE (the Vercel web app)
+      - qkoebiyrmm1cutzv.private.blob.vercel-storage.com    # host of the presigned clip blobUrls (private Blob store)
 
 # The processor's private key lives on this encrypted volume. Tinfoil never holds the volume key: the
 # keyserver below releases it to the enclave only after verifying attestation of this exact release.
+# It cannot run as a Vercel route: the protocol needs the enclave's TLS client certificate (docs/KEYSERVER.md).
+# The CVM boot program calls it before any container starts, so its host is not in the egress allowlist above.
 # Alternative without a keyserver: delete `keyserver-url` and `key-secret`, add a DATA_VOLUME_KEY secret
 # (base64, >= 16 bytes) and the app unlocks the volume itself (attune_processor/volume.py). Tinfoil's docs warn
 # that a volume key stored as a Tinfoil-managed secret lets Tinfoil read the volume.
-keyserver-url: https://REPLACE_ME-keyserver.example.com
+keyserver-url: https://REPLACE_ME_KEYSERVER_HOST    # e.g. https://keys.<a domain you own>, port 443, no redirects
 
 volumes:
   - name: data
@@ -42,7 +46,7 @@ containers:
     image: "ghcr.io/REPLACE_ME_OWNER/attune-processor@sha256:REPLACE_ME_DIGEST"
     networks: [egress]
     env:
-      - WEB_BASE: "https://REPLACE_ME.example.com"
+      - WEB_BASE: "https://attune-alpha-taupe.vercel.app"
       - DATA_DIR: "/data"
       - WHISPER_MODEL: "whisper-large-v3-turbo"
       - CPU_THREADS: "8"

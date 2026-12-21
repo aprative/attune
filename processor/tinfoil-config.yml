@@ -43,7 +43,7 @@ volumes:
 
 containers:
   - name: processor
-    image: "ghcr.io/REPLACE_ME_OWNER/attune-processor@sha256:REPLACE_ME_DIGEST"
+    image: "ghcr.io/aprative/attune-processor@sha256:655f1521ce9e1c9edd29111b399a1e6b8775c4f48c4133204bc20dd28a4f74ba"
     networks: [egress]
     env:
       - WEB_BASE: "https://attune-alpha-taupe.vercel.app"

@@ -1,0 +1,60 @@
+# Tinfoil container configuration for the Attune processor.
+# Schema: https://docs.tinfoil.sh/containers/configuration  (template: github.com/tinfoilsh/tinfoil-containers-template)
+#
+# Everything here is measured into the attested release, so the phone/dashboard can trust that the enclave
+# runs exactly this image with exactly these settings. Replace every REPLACE_ME value before releasing.
+#
+# One-time setup by the owner (Tinfoil dashboard or CLI with an org admin key):
+#   1. Build and push the image (.github/workflows/processor-image.yml), paste its digest into `image` below.
+#   2. Release this config: run the "Tinfoil Release" workflow with a version, e.g. v0.1.0.
+#      Tinfoil requires the repository holding this file and the release workflows to be PUBLIC.
+#   3. tinfoil secret create PROCESSOR_TOKEN --value-file -
+#   4. tinfoil volume create attune-data --size 16GB --host <host>   (holds only the processor key pair)
+#   5. tinfoil container create attune-processor --repo <owner>/<repo> --tag v0.1.0 \
+#        --secret PROCESSOR_TOKEN --volume attune-data:data
+#   6. tinfoil container stop attune-processor   (GitHub Actions deploys and stops it on a schedule)
+
+cvm-version: 0.14.7
+cpus: 8
+memory: 16384
+
+networks:
+  egress:
+    egress: allowlist          # no wildcards or IPs allowed
+    allow:
+      - REPLACE_ME.example.com                       # host of WEB_BASE (the Vercel web app)
+      - REPLACE_ME.public.blob.vercel-storage.com    # host of the clip blobUrls (Vercel Blob store)
+
+# The processor's private key lives on this encrypted volume. Tinfoil never holds the volume key: the
+# keyserver below releases it to the enclave only after verifying attestation of this exact release.
+# Alternative without a keyserver: delete `keyserver-url` and `key-secret`, add a DATA_VOLUME_KEY secret
+# (base64, >= 16 bytes) and the app unlocks the volume itself (attune_processor/volume.py). Tinfoil's docs warn
+# that a volume key stored as a Tinfoil-managed secret lets Tinfoil read the volume.
+keyserver-url: https://REPLACE_ME-keyserver.example.com
+
+volumes:
+  - name: data
+    key-secret: ATTUNE_DATA_VOLUME_KEY
+    owner: "10001:10001"       # the image's non-root user
+
+containers:
+  - name: processor
+    image: "ghcr.io/REPLACE_ME_OWNER/attune-processor@sha256:REPLACE_ME_DIGEST"
+    networks: [egress]
+    env:
+      - WEB_BASE: "https://REPLACE_ME.example.com"
+      - DATA_DIR: "/data"
+      - WHISPER_MODEL: "whisper-large-v3-turbo"
+      - CPU_THREADS: "8"
+    secrets:
+      - PROCESSOR_TOKEN
+    persistent_volumes: [data:/data]
+    tmpfs:
+      /tmp: "size=256m"
+
+shim:
+  upstream-port: 8080
+  paths:
+    - /public-key
+    - /status
+    - /run

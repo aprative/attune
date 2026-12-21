@@ -1,0 +1,75 @@
+# Starts the Attune processor in Tinfoil, waits for its run to finish, then always stops it (stopped
+# containers are not billed for CPU/memory: https://docs.tinfoil.sh/containers/lifecycle).
+#
+# Repository secrets:
+#   TINFOIL_API_KEY  - a Tinfoil ORGANIZATION ADMIN key (starts with "admin_"). Personal admin keys and
+#                      inference keys (tk_...) cannot deploy or stop organization containers.
+#   PROCESSOR_HOST   - the container's public hostname, without https:// (shown by `tinfoil container get <name>`;
+#                      documented format <name>.<org>.containers.tinfoil.dev).
+#   CONTAINER_NAME   - the instance name used in `tinfoil container create`, e.g. attune-processor.
+#
+# The container must already exist (see processor/tinfoil-config.yml for the one-time setup).
+
+name: Process clips
+
+on:
+  schedule:
+    - cron: "17 */3 * * *"   # every 3 hours (off the hour; GitHub delays top-of-hour schedules)
+  workflow_dispatch:
+
+concurrency:
+  group: attune-process
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  process:
+    # Off until the Tinfoil container exists: set repository variable PROCESSOR_ENABLED=true to turn it on.
+    if: vars.PROCESSOR_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 200
+    env:
+      # The CLI reads TINFOIL_ADMIN_KEY first; TINFOIL_API_KEY is also accepted when it holds an admin_ key.
+      TINFOIL_ADMIN_KEY: ${{ secrets.TINFOIL_API_KEY }}
+      TINFOIL_NO_UPDATE_CHECK: "1"
+      CONTAINER_NAME: ${{ secrets.CONTAINER_NAME }}
+      PROCESSOR_HOST: ${{ secrets.PROCESSOR_HOST }}
+    steps:
+      - name: Install Tinfoil CLI
+        # Documented install (https://docs.tinfoil.sh/containers/cli). The docs do not say which directory the
+        # script installs into, so both common user locations are added to PATH.
+        run: |
+          curl -fsSL https://github.com/tinfoilsh/tinfoil-cli/raw/main/install.sh | sh
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+
+      - name: Deploy (boot) the processor
+        # `deploy` boots a Stopped/Failed instance from its saved configuration and waits until Running.
+        run: |
+          tinfoil --version
+          tinfoil container deploy "$CONTAINER_NAME"
+
+      - name: Wait for the run to finish
+        # The container starts one run at boot. /status reports booting | running | done | error.
+        # Connection errors are retried: DNS for the instance can take a moment to appear after deploy.
+        run: |
+          deadline=$(( $(date +%s) + 3 * 3600 ))
+          state=""
+          while [ "$(date +%s)" -lt "$deadline" ]; do
+            body=$(curl -fsS --max-time 20 "https://${PROCESSOR_HOST}/status" || true)
+            state=$(printf '%s' "$body" | jq -r '.state // empty' 2>/dev/null || true)
+            echo "$(date -u +%H:%M:%S) state=${state:-unreachable} clips=$(printf '%s' "$body" | jq -r '.clips // "-"' 2>/dev/null)"
+            case "$state" in
+              done) exit 0 ;;
+              error) echo "::error::processor run failed: $(printf '%s' "$body" | jq -r '.error')"; exit 1 ;;
+            esac
+            sleep 30
+          done
+          echo "::error::processor run did not finish within 3 hours"
+          exit 1
+
+      - name: Stop the processor
+        if: always()
+        run: tinfoil container stop "$CONTAINER_NAME"

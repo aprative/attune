@@ -1,0 +1,41 @@
+# Builds the processor image (models baked in) and pushes it to GHCR. Copy the digest from the run summary
+# into processor/tinfoil-config.yml (`image: ...@sha256:<digest>`), then run "Tinfoil Release".
+# If the package stays private, give Tinfoil pull access: `tinfoil registry set ghcr --username U --token ...`.
+
+name: Processor image
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "processor/Dockerfile"
+      - "processor/requirements.lock"
+      - "processor/attune_processor/**"
+      - "processor/scripts/download_models.py"
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      SOURCE_DATE_EPOCH: "0"   # reproducible layer timestamps
+    steps:
+      - uses: actions/checkout@8e8c483db84b4bee98b60c0593521ed34d9990e8  # v6.0.1
+
+      - name: Build and push
+        working-directory: processor
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/attune-processor"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker build -t "$image:${GITHUB_SHA::12}" .
+          docker push "$image:${GITHUB_SHA::12}"
+          digest=$(docker inspect --format='{{index .RepoDigests 0}}' "$image:${GITHUB_SHA::12}")
+          echo "Image: \`$digest\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "$digest"

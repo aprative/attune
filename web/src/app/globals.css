@@ -1,0 +1,98 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #f6f5f1;
+  --surface: #ffffff;
+  --surface-2: #efede7;
+  --ink: #1e2124;
+  --muted: #6a6f73;
+  --line: #e2dfd7;
+  --accent: #2f6b66;
+  --accent-ink: #ffffff;
+  --danger: #a33a2f;
+  --warn-bg: #fbf1dc;
+  --warn-ink: #6b4a0f;
+  --sp-me: #2f6b66;
+  --sp-unknown: #9a9ea1;
+  --sp-0: #b5653a;
+  --sp-1: #5b6fb0;
+  --sp-2: #8a5a9c;
+  --sp-3: #4f8a4a;
+  --sp-4: #b0485f;
+  --sp-5: #8a7a2e;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #151719;
+    --surface: #1d2023;
+    --surface-2: #25292d;
+    --ink: #e7e5e0;
+    --muted: #9aa0a4;
+    --line: #2f3438;
+    --accent: #6fb3aa;
+    --accent-ink: #0e1a19;
+    --danger: #e0796d;
+    --warn-bg: #3a3020;
+    --warn-ink: #f0d9a8;
+    --sp-me: #6fb3aa;
+    --sp-unknown: #7b8084;
+    --sp-0: #d9925f;
+    --sp-1: #8b9be0;
+    --sp-2: #c094d1;
+    --sp-3: #86bf7f;
+    --sp-4: #e07f93;
+    --sp-5: #c9b55e;
+  }
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-danger: var(--danger);
+  --color-warn-bg: var(--warn-bg);
+  --color-warn-ink: var(--warn-ink);
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", "Roboto Mono", Menlo, monospace;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  line-height: 1.5;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.seg-highlight {
+  animation: seg-flash 2.4s ease-out;
+}
+
+@keyframes seg-flash {
+  0% {
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+  100% {
+    background: transparent;
+  }
+}
+
+mark {
+  background: color-mix(in srgb, var(--accent) 25%, transparent);
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
+}
